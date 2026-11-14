@@ -323,9 +323,9 @@ fn benchmark_performance(
     let simple_json_duration = start_simple_json.elapsed();
 
     Ok((
-        rust_duration.as_secs_f64() as f64,
-        json_module_duration.as_secs_f64() as f64,
-        simple_json_duration.as_secs_f64() as f64,
+        rust_duration.as_secs_f64(),
+        json_module_duration.as_secs_f64(),
+        simple_json_duration.as_secs_f64(),
     ))
 }
 

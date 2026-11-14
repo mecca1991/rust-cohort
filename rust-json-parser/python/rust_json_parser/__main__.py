@@ -45,6 +45,23 @@ def read_input(input_data):
     return input_data
 
 
+def display_benchmark_result(rust_time, python_json_time, simplejson_time):
+    """Run the benchmark and return the timings."""
+    print(f"Rust:             {rust_time:.6f}s")
+    for name, duration in [
+        ("Python json (C)", python_json_time),
+        ("simplejson", simplejson_time),
+    ]:
+        if rust_time < duration:
+            comparison = f"Rust is {duration / rust_time:.2f}x faster"
+        elif rust_time > duration:
+            comparison = f"Rust is {rust_time / duration:.2f}x slower"
+        else:
+            comparison = "Rust is equally fast"
+        print(f"{name + ':':<17}{duration:.6f}s  ({comparison})")
+
+
+
 try:
     if len(sys.argv) > 1 and sys.argv[1] in ("-h", "--help"):
         print(USAGE)
@@ -54,37 +71,22 @@ try:
         print("--benchmark [FILE]  Benchmark a UTF-8 JSON file; omit FILE for the fixed sample")
         sys.exit(0)
 
-    if len(sys.argv) > 1 and sys.argv[1] == "--benchmark":
-        if len(sys.argv) == 3:
+    if len(sys.argv) > 1:
+        if sys.argv[1] == "--benchmark":
             with open(sys.argv[2], "r", encoding="utf-8") as file:
                 sample = file.read()
+            rust_time, python_json_time, simplejson_time = rjp.benchmark_performance(sample)
+            display_benchmark_result(rust_time, python_json_time, simplejson_time)
         else:
-            sample = '{"key": "value"}'
-
-        rust_time, python_json_time, simplejson_time = rjp.benchmark_performance(sample)
-
-        print(f"Rust:             {rust_time:.6f}s")
-        for name, duration in [
-            ("Python json (C)", python_json_time),
-            ("simplejson", simplejson_time),
-        ]:
-            if rust_time < duration:
-                comparison = f"Rust is {duration / rust_time:.2f}x faster"
-            elif rust_time > duration:
-                comparison = f"Rust is {rust_time / duration:.2f}x slower"
-            else:
-                comparison = "Rust is equally fast"
-            print(f"{name + ':':<17}{duration:.6f}s  ({comparison})")
-    else:
-        if len(sys.argv) > 1:
             input_data = read_input(sys.argv[1])
-        elif not sys.stdin.isatty():
-            input_data = sys.stdin.read()
-        else:
-            print(USAGE, file=sys.stderr)
-            sys.exit(1)
-        parsed_json = rjp.parse_json(input_data)
-        print(rjp.dumps(parsed_json, indent=2))
+    elif not sys.stdin.isatty():
+        input_data = sys.stdin.read()
+    else:
+        print(USAGE, file=sys.stderr)
+        sys.exit(1)
+
+    parsed_json = rjp.parse_json(input_data)
+    print(rjp.dumps(parsed_json, indent=2))
 except IOError as e:
     print(f"Error: cannot read file - {e}", file=sys.stderr)
     sys.exit(1)

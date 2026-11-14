@@ -1,3 +1,4 @@
+#![warn(missing_docs)]
 //! # Rust JSON Parser
 //!
 //! A JSON parser built for the Rust cohort, with optional Python bindings.

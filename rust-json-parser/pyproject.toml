@@ -17,7 +17,11 @@ python-source = "python"
 module-name = "rust_json_parser._rust_json_parser"
 features = ["pyo3/extension-module"]
 
+[tool.uv]
+no-binary-package = ["simplejson"]
+
 [dependency-groups]
 dev = [
+    "maturin>=1.14.1",
     "pytest>=9.1.1",
 ]
