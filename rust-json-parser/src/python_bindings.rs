@@ -303,6 +303,13 @@ fn benchmark_performance(
     let simplejson_module = py.import("simplejson")?;
     let simplejson_loads = simplejson_module.getattr("loads")?;
 
+    let warmup_iterations = 100;
+    for _ in 0..warmup_iterations {
+        let _ = parse_json(py, json_str)?;
+        let _ = json_loads.call1((json_str,))?;
+        let _ = simplejson_loads.call1((json_str,))?;
+    }
+
     // Include conversion of the parsed Rust value into Python objects.
     let start = Instant::now();
     for _ in 0..iterations {

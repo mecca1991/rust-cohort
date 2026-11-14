@@ -28,14 +28,30 @@ failures and files that are not valid UTF-8 are reported as invalid JSON;
 other read failures are reported as file errors.
 """
 
+import json
 import os.path
 import sys
 
 import rust_json_parser as rjp
 
 
-USAGE = "usage: python -m rust_json_parser [-h | --help | --benchmark [FILE] | INPUT]"
+USAGE = "usage: python -m rust_json_parser [-h | --help | --benchmark | INPUT]"
 
+def create_sample_json(user_count=1000):
+    """Return a fixed sample JSON string for benchmarking."""
+    users = [
+        {
+            "id": i,
+            "name": f"User {i}",
+            "email": f"user{i}@example.com",
+            "active": i % 2 == 0,
+            "roles": ["reader", "contributor"],
+            "preferences": {"theme": "dark", "notifications": True},
+            "last_login": None,
+        }
+        for i in range(user_count)
+    ]
+    return json.dumps({"users": users})
 
 def read_input(input_data):
     """Read an existing UTF-8 file or return the supplied JSON text unchanged."""
@@ -68,17 +84,17 @@ try:
         print("\nPretty-print JSON or compare parser timings.")
         print("\nINPUT               JSON text or UTF-8 file path; omit to read piped input")
         print("-h, --help          Show this help and exit")
-        print("--benchmark [FILE]  Benchmark a UTF-8 JSON file; omit FILE for the fixed sample")
+        print("--benchmark Benchmark a UTF-8 JSON")
+        sys.exit(0)
+
+    if len(sys.argv) > 1 and sys.argv[1] == "--benchmark":
+        sample = create_sample_json()
+        timings = rjp.benchmark_performance(sample)
+        display_benchmark_result(*timings)
         sys.exit(0)
 
     if len(sys.argv) > 1:
-        if sys.argv[1] == "--benchmark":
-            with open(sys.argv[2], "r", encoding="utf-8") as file:
-                sample = file.read()
-            rust_time, python_json_time, simplejson_time = rjp.benchmark_performance(sample)
-            display_benchmark_result(rust_time, python_json_time, simplejson_time)
-        else:
-            input_data = read_input(sys.argv[1])
+        input_data = read_input(sys.argv[1])
     elif not sys.stdin.isatty():
         input_data = sys.stdin.read()
     else:
