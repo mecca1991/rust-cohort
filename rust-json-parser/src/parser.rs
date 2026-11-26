@@ -137,10 +137,10 @@ impl JsonParser {
     /// # Ok::<(), rust_json_parser::JsonError>(())
     /// ```
     pub fn parse_value(&mut self) -> Result<JsonValue> {
-        let value = match self.tokens.get_mut(self.position) {
+        match self.tokens.get_mut(self.position) {
             Some(Token::Boolean(value)) => {
                 self.position += 1;
-                return Ok(JsonValue::Boolean(*value));
+                Ok(JsonValue::Boolean(*value))
             }
             Some(Token::String(value)) => {
                 self.position += 1;
@@ -162,21 +162,16 @@ impl JsonParser {
                 self.advance();
                 Ok(JsonValue::Null)
             }
-            Some(token) => {
-                return Err(JsonError::UnexpectedToken {
-                    expected: "JSON value".to_string(),
-                    found: format!("{token:?}"),
-                    position: self.position,
-                });
-            }
-            None => {
-                return Err(JsonError::UnexpectedEndOfInput {
-                    expected: "JSON value".to_string(),
-                    position: self.position,
-                });
-            }
-        };
-        value
+            Some(token) => Err(JsonError::UnexpectedToken {
+                expected: "JSON value".to_string(),
+                found: format!("{token:?}"),
+                position: self.position,
+            }),
+            None => Err(JsonError::UnexpectedEndOfInput {
+                expected: "JSON value".to_string(),
+                position: self.position,
+            }),
+        }
     }
 
     /// Consumes the current token, leaving the cursor unchanged at end of input.
