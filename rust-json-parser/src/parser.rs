@@ -32,7 +32,8 @@ type Result<T> = std::result::Result<T, JsonError>;
 /// # Ok::<(), rust_json_parser::JsonError>(())
 /// ```
 pub struct JsonParser {
-    /// Tokens produced from the complete input during construction.
+    /// Tokens produced from the complete input during construction. Parsing a
+    /// string moves its text out of the token, leaving an empty string behind.
     tokens: Vec<Token>,
     /// Index of the next token to consume, rather than a source-text offset.
     position: usize,
@@ -48,8 +49,11 @@ impl JsonParser {
     /// # Errors
     ///
     /// Returns [`JsonError::UnexpectedEndOfInput`] for an empty input or an
-    /// unterminated string. Unrecognized tokens, invalid numeric candidates,
-    /// and invalid string escapes produce the corresponding [`JsonError`].
+    /// unterminated string, and [`JsonError::UnexpectedToken`] for an
+    /// unrecognized character or keyword, or a number that starts with a decimal
+    /// point. Other numeric candidates that cannot be parsed return
+    /// [`JsonError::InvalidNumber`]. Invalid string escapes return
+    /// [`JsonError::InvalidEscape`] or [`JsonError::InvalidUnicode`].
     ///
     /// # Examples
     ///
@@ -133,44 +137,46 @@ impl JsonParser {
     /// # Ok::<(), rust_json_parser::JsonError>(())
     /// ```
     pub fn parse_value(&mut self) -> Result<JsonValue> {
-        if let Some(token) = self.tokens.get(self.position).cloned() {
-            match token {
-                Token::Boolean(value) => {
-                    self.advance();
-                    Ok(JsonValue::Boolean(value))
-                }
-                Token::String(value) => {
-                    self.advance();
-                    Ok(JsonValue::String(value))
-                }
-                Token::Number(value) => {
-                    self.advance();
-                    Ok(JsonValue::Number(value))
-                }
-                Token::LeftBracket => {
-                    self.advance();
-                    self.parse_array()
-                }
-                Token::LeftBrace => {
-                    self.advance();
-                    self.parse_object()
-                }
-                Token::Null => {
-                    self.advance();
-                    Ok(JsonValue::Null)
-                }
-                _ => Err(JsonError::UnexpectedToken {
-                    expected: "JSON value".to_string(),
-                    found: format!("{:?}", token),
-                    position: self.position,
-                }),
+        let value = match self.tokens.get_mut(self.position) {
+            Some(Token::Boolean(value)) => {
+                self.position += 1;
+                return Ok(JsonValue::Boolean(*value));
             }
-        } else {
-            Err(JsonError::UnexpectedEndOfInput {
-                expected: "JSON value".to_string(),
-                position: self.position,
-            })
-        }
+            Some(Token::String(value)) => {
+                self.position += 1;
+                Ok(JsonValue::String(std::mem::take(value)))
+            }
+            Some(Token::Number(value)) => {
+                self.position += 1;
+                Ok(JsonValue::Number(*value))
+            }
+            Some(Token::LeftBracket) => {
+                self.advance();
+                self.parse_array()
+            }
+            Some(Token::LeftBrace) => {
+                self.advance();
+                self.parse_object()
+            }
+            Some(Token::Null) => {
+                self.advance();
+                Ok(JsonValue::Null)
+            }
+            Some(token) => {
+                return Err(JsonError::UnexpectedToken {
+                    expected: "JSON value".to_string(),
+                    found: format!("{token:?}"),
+                    position: self.position,
+                });
+            }
+            None => {
+                return Err(JsonError::UnexpectedEndOfInput {
+                    expected: "JSON value".to_string(),
+                    position: self.position,
+                });
+            }
+        };
+        value
     }
 
     /// Consumes the current token, leaving the cursor unchanged at end of input.
@@ -270,7 +276,7 @@ impl JsonParser {
                     }
                     self.advance();
                     let value = self.parse_value()?;
-                    hash_items.insert(current_key.clone(), value);
+                    hash_items.insert(std::mem::take(&mut current_key), value);
                     // parse_value leaves the cursor after this entry's value.
                     let next_token = self.tokens.get(self.position);
 

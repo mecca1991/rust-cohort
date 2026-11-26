@@ -255,8 +255,9 @@ fn py_to_json_value(obj: &Bound<PyAny>) -> PyResult<JsonValue> {
 ///
 /// `json_str` is raw JSON text accepted by all three parsers. Input limitations
 /// from `parse_json` apply. `iterations` defaults to 1000 and must be a
-/// nonnegative integer that fits in `usize`. Zero skips parsing but still imports
-/// the Python modules. The `simplejson` package must be installed.
+/// nonnegative integer that fits in `usize`. Zero skips the timed parsing loops,
+/// but module imports and 100 warmup parses per parser still run. The `simplejson`
+/// package must be installed, and the input must be valid even with zero iterations.
 ///
 /// # Returns
 ///
@@ -265,10 +266,12 @@ fn py_to_json_value(obj: &Bound<PyAny>) -> PyResult<JsonValue> {
 ///
 /// # Timing
 ///
-/// Imports and function lookup happen before timing. The loops run sequentially
-/// in tuple order without warm-up runs. Rust timings include conversion to Python
-/// objects; the other loops call each module's `loads` function. Installed module
-/// defaults determine the backends. Serialization and printing are not timed.
+/// Imports, function lookup, and 100 warmup parses per parser happen before any
+/// timer starts. The timed loops run sequentially in tuple order, with each parser
+/// parsing the same input `iterations` times. Rust timings include conversion to
+/// Python objects; the other loops call each module's `loads` function. Installed
+/// module defaults determine the backends; this function does not disable C
+/// extensions. Serialization and printing are not timed.
 ///
 /// # Errors
 ///

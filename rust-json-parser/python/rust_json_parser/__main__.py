@@ -9,19 +9,23 @@ Output uses two-space indentation. An explicit input takes precedence over
 standard input. Without an input argument, the CLI reads piped input; in an
 interactive terminal, it prints usage and exits with status 1.
 
-To benchmark a UTF-8 JSON file::
+To benchmark generated user records at three sizes::
 
-    python -m rust_json_parser --benchmark FILE
+    python -m rust_json_parser --benchmark
 
-Each parser parses the file's contents 1,000 times. Timings are totals in
-seconds and exclude file reading. The output reports whether Rust is faster,
-slower, or equally fast. Benchmark mode ignores standard input. Without a file
-argument, it uses the fixed sample ``{"key": "value"}``.
+The small, medium, and large datasets contain 100, 1,000, and 10,000 users.
+Each record includes nested objects, arrays, strings, numbers, booleans, and
+null. For each dataset, every parser performs 100 untimed warmup parses followed
+by 1,000 timed parses. Timings are total seconds and exclude data generation,
+module imports, warmup, and printing. Rust timings include conversion to Python
+objects. The output labels each dataset and reports whether Rust is faster,
+slower, or equally fast compared with Python's json and simplejson.
 
 Arguments are read directly from ``sys.argv``. Pretty-printing uses only the
-first argument and ignores the rest. Benchmarking reads a file only when
-exactly one argument follows ``--benchmark``; extra arguments make it use the
-fixed sample instead. Use ``-h`` or ``--help`` to see the options.
+first argument and ignores the rest. Benchmark mode uses generated data,
+ignores additional arguments and standard input, and exits after all three
+sizes. Use ``-h`` or ``--help`` to see the options. See the repository README
+for release-build and pure-Python simplejson setup instructions.
 
 Parsing and I/O errors go to standard error and cause exit status 1. Parse
 failures and files that are not valid UTF-8 are reported as invalid JSON;
@@ -38,7 +42,7 @@ import rust_json_parser as rjp
 USAGE = "usage: python -m rust_json_parser [-h | --help | --benchmark | INPUT]"
 
 def create_sample_json(user_count=1000):
-    """Return a fixed sample JSON string for benchmarking."""
+    """Generate deterministic JSON containing user_count nested user records."""
     users = [
         {
             "id": i,
@@ -62,7 +66,7 @@ def read_input(input_data):
 
 
 def display_benchmark_result(rust_time, python_json_time, simplejson_time):
-    """Run the benchmark and return the timings."""
+    """Print total parsing times in seconds and each comparison with Rust."""
     print(f"Rust:             {rust_time:.6f}s")
     for name, duration in [
         ("Python json (C)", python_json_time),
@@ -84,13 +88,19 @@ try:
         print("\nPretty-print JSON or compare parser timings.")
         print("\nINPUT               JSON text or UTF-8 file path; omit to read piped input")
         print("-h, --help          Show this help and exit")
-        print("--benchmark Benchmark a UTF-8 JSON")
+        print("--benchmark         Benchmark generated datasets of 100, 1,000, and 10,000 users")
+        print("                    Each parser: 100 untimed warmup parses, then 1,000 timed parses")
+        print("                    Timings are total seconds; extra arguments and stdin are ignored")
         sys.exit(0)
 
     if len(sys.argv) > 1 and sys.argv[1] == "--benchmark":
-        sample = create_sample_json()
-        timings = rjp.benchmark_performance(sample)
-        display_benchmark_result(*timings)
+        sizes = {"small": 100, "medium": 1000, "large": 10000}
+        for sample_type, user_count in sizes.items():
+            print(f"Running benchmark for {sample_type} batch of {user_count} items...")
+            sample = create_sample_json(user_count)
+            timings = rjp.benchmark_performance(sample)
+            display_benchmark_result(*timings)
+            print()  # Add a blank line between benchmark runs
         sys.exit(0)
 
     if len(sys.argv) > 1:

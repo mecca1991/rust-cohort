@@ -45,7 +45,10 @@ pub enum Token {
     /// The `null` literal.
     Null,
 }
-
+/// Initial capacity, in bytes, reserved for the text of each string token.
+///
+/// Longer strings still grow as needed.
+const LONGEST_CAPACITY_WORD: usize = 45;
 /// An internal tokenizer that owns the input as Unicode scalar values.
 ///
 /// A successful call to [`tokenize`](Self::tokenize) consumes the remaining
@@ -61,9 +64,8 @@ pub struct Tokenizer {
 impl Tokenizer {
     /// Copies `input` into characters without validating or tokenizing it yet.
     pub fn new(input: &str) -> Self {
-        let characters: Vec<char> = input.chars().collect();
         Self {
-            input: characters,
+            input: input.chars().collect(),
             position: 0,
         }
     }
@@ -169,9 +171,10 @@ impl Tokenizer {
     }
     /// Scans digits, minus signs, and decimal points, then attempts `f64` parsing.
     ///
-    /// Exponent notation is not scanned. Leading decimal points are rejected;
-    /// other malformed candidates return `InvalidNumber`. This is not a full
-    /// JSON number grammar: forms such as `007` and `5.` are accepted.
+    /// Exponent notation is not scanned. A leading decimal point returns
+    /// `UnexpectedToken` with a fixed position of zero; other malformed
+    /// candidates return `InvalidNumber`. This is not a full JSON number
+    /// grammar: forms such as `007` and `5.` are accepted.
     fn tokenize_numeric_string(&mut self) -> Result<Token, JsonError> {
         let mut num_string: String = String::new();
         while let Some(value) = self.peek() {
@@ -238,7 +241,7 @@ impl Tokenizer {
                 '"' => {
                     self.advance();
                     let mut closed = false;
-                    let mut collected = String::new();
+                    let mut collected = String::with_capacity(LONGEST_CAPACITY_WORD);
                     while let Some(nchar) = self.peek() {
                         if nchar == '\\' {
                             self.advance();
