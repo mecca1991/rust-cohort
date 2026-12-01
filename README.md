@@ -67,7 +67,8 @@ in doc comments are not run by Rust's doctest runner.
 
 The Python package requires Python 3.12 or newer. With Rust and Maturin
 installed, build and install the extension into an activated virtual
-environment, then run the Python tests:
+environment, then run the Python tests. The tests need pytest; `uv sync`
+installs it and Maturin from the project's `dev` dependency group:
 
 ```sh
 cd rust-json-parser
@@ -87,9 +88,9 @@ print(dumps(value, indent=2))
 ```
 
 Parsed values become Python `None`, `bool`, `float`, `str`, `list`, or `dict`.
-Parsing failures raise `ValueError`; file-read failures raise an `OSError`
-subclass. `dumps` supports these same types plus integers within `f64` range,
-converts dictionary keys to strings, and raises `ValueError` for unsupported
+Parsing failures raise `ValueError`; file-read failures raise `OSError` or one
+of its subclasses. `dumps` supports these same types plus integers within `f64`
+range, converts dictionary keys to strings, and raises `TypeError` for unsupported
 types such as tuples. Its `indent` argument defaults to `None` for compact
 output; `indent=0` adds line breaks without spaces. Forward slashes in strings
 are written as `\/`.
@@ -100,7 +101,90 @@ standard input and prints with two-space indentation:
 ```sh
 python -m rust_json_parser '{"name": "Alice"}'
 python -m rust_json_parser config.json
+echo '{"name": "Alice"}' | python -m rust_json_parser
+python -m rust_json_parser --help
 ```
+
+## Benchmarks
+
+The CLI compares Rust parsing (including conversion to Python objects), Python's
+`json`, and `simplejson` using generated user records. Each record contains strings,
+numbers, booleans, null, an array of roles, and a nested preferences object.
+
+From the repository root, with Rust and uv installed:
+
+```sh
+cd rust-json-parser
+DISABLE_SPEEDUPS=1 uv sync --locked --reinstall-package simplejson
+source .venv/bin/activate
+maturin develop --release
+python -m rust_json_parser --benchmark
+```
+
+The project configures uv to build `simplejson` from source. `DISABLE_SPEEDUPS=1`
+disables its optional C extension for this installation, so the comparison uses
+pure-Python `simplejson`. Python's standard `json` module uses its installed backend
+(the CLI labels it `Python json (C)`). The benchmark function itself does not change
+these backends. Build the Rust extension with `--release` before measuring, and
+rebuild it after changing Rust code.
+
+One command runs all three dataset sizes:
+
+| Dataset | User records |
+| --- | ---: |
+| Small | 100 |
+| Medium | 1,000 |
+| Large | 10,000 |
+
+For each dataset, all three parsers receive the same JSON string. Each parser runs
+100 untimed warmup parses, followed by 1,000 timed parses. The timed loops run in
+order: Rust, Python `json`, then `simplejson`. Dataset generation, module imports,
+function lookup, warmup, and printing are excluded from the timings.
+
+The output identifies the dataset and user count, then reports **total seconds**
+for each parser and how many times faster or slower Rust was. These are totals for
+1,000 parses, not time per parse. To calculate an average, divide a total by 1,000.
+The CLI always generates its datasets; additional arguments and stdin are ignored
+in benchmark mode. It exits after the large dataset.
+
+To benchmark your own JSON text or choose a different number of timed iterations,
+use the Python API:
+
+```python
+from rust_json_parser import benchmark_performance
+
+rust_time, json_time, simplejson_time = benchmark_performance(
+    '{"users": [{"id": 1, "active": true}]}', iterations=1000
+)
+print(rust_time, json_time, simplejson_time)
+```
+
+The API returns durations in the order Rust, `json`, `simplejson`. It always runs
+100 warmup parses per parser, even with `iterations=0`; zero skips only the timed
+parses. Input must be accepted by all three parsers, including this project's
+limitations listed below.
+
+Save a run's output when recording results:
+
+```sh
+python -m rust_json_parser --benchmark | tee benchmark-results.txt
+```
+
+Record the machine and operating system, Python and Rust versions, package versions,
+and release-build setup alongside the timings so comparisons can be reproduced.
+
+### Results
+
+One run of `python -m rust_json_parser --benchmark` with the release build and
+pure-Python `simplejson` setup above, on an Apple M4 Max running macOS 26.3.1 with
+Python 3.12.11, Rust 1.98.1, PyO3 0.27.2, and `simplejson` 4.3.0. Times are total
+seconds for 1,000 parses, rounded to three decimals:
+
+| Dataset | Rust | Python `json` | `simplejson` | Rust vs `json` | Rust vs `simplejson` |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Small | 0.161 | 0.050 | 0.719 | 3.24x slower | 4.45x faster |
+| Medium | 1.659 | 0.573 | 7.616 | 2.90x slower | 4.59x faster |
+| Large | 17.744 | 5.801 | 76.723 | 3.06x slower | 4.32x faster |
 
 ## Source layout
 
